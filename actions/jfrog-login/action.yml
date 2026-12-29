@@ -39,7 +39,7 @@ runs:
         exit 1
       fi
     shell: bash
-  - uses: jfrog/setup-jfrog-cli@ae385c7164244e984cd20a58674e5b57f53596d7 # v5.3.4
+  - uses: jfrog/setup-jfrog-cli@6675b0cafba62cbd35fa7ea400b8add57b450719 # v5.3.7
     id: setup-jfrog-cli
     env:
       JF_URL: ${{ inputs.jfrog-url }}
