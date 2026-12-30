@@ -46,6 +46,7 @@ runs:
     with:
       oidc-provider-name: github-oidc
       oidc-audience: jfrog-github
+      download-repository: ossproxy-generic-proxy-jfrogcli
   - name: Expose outputs as environment variables
     id: expose-outputs
     run: |
