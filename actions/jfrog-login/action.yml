@@ -68,7 +68,7 @@ runs:
           provider_name: "github-oidc"
         }' | curl -sSf --retry 3 --json @- "$JF_URL/access/api/v1/oidc/token")
 
-      echo "::add-mask::$(jq -r .access_token <<< "$response")"
+      jq -r '"::add-mask::\(.access_token)", "::add-mask::\(.username)"' <<< "$response"
       jq -r '"oidc-token=\(.access_token)", "oidc-user=\(.username)"' <<< "$response" >> "$GITHUB_OUTPUT"
     shell: bash
   - name: Expose outputs as environment variables
