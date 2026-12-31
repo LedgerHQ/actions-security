@@ -68,19 +68,21 @@ runs:
         jq -er '.value')
       echo "::add-mask::$id_token"
 
-      if ! response=$(printf '%s' "$id_token" |
+      response=$(mktemp -p "$RUNNER_TEMP")
+      trap 'rm -f "$response"' EXIT
+      if ! printf '%s' "$id_token" |
         jq -Rs '{
           grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
           subject_token_type: "urn:ietf:params:oauth:token-type:id_token",
           subject_token: .,
           provider_name: "github-oidc"
         }' |
-        curl -sS --fail-with-body --retry 3 -H 'Content-Type: application/json' --data-binary @- "${JF_URL%/}/access/api/v1/oidc/token"); then
-        echo "::error title=JFrog login failed::$(jq -c '.errors' <<< "$response" 2>/dev/null || true)"
+        curl -sS --fail-with-body --retry 3 -H 'Content-Type: application/json' --data-binary @- -o "$response" "${JF_URL%/}/access/api/v1/oidc/token"; then
+        echo "::error title=JFrog login failed::$(jq -c '.errors' "$response" 2>/dev/null || true)"
         exit 1
       fi
 
-      token=$(jq -er '.access_token' <<< "$response")
+      token=$(jq -er '.access_token' "$response")
       echo "::add-mask::$token"
       user=$(jq -Rer 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub
         | if startswith("jfrt@") or contains("/users/") then split("/")[-1] else . end' <<< "$token")
