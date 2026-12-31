@@ -58,38 +58,18 @@ runs:
       JF_URL: ${{ inputs.jfrog-url }}
     run: |
       : Log in without the JFrog CLI
-      if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
-        echo "::error title=Missing permission::The job needs the 'id-token: write' permission to log in to JFrog"
-        exit 1
-      fi
+      id_token=$(curl -sSf --retry 3 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+        "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=jfrog-github" | jq -r .value)
 
-      id_token=$(printf 'Authorization: Bearer %s' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-        curl -sS --fail --retry 3 -H @- "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=jfrog-github" |
-        jq -er '.value')
-      echo "::add-mask::$id_token"
-
-      response=$(mktemp -p "$RUNNER_TEMP")
-      trap 'rm -f "$response"' EXIT
-      if ! printf '%s' "$id_token" |
-        jq -Rs '{
+      response=$(jq -n --arg token "$id_token" '{
           grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
           subject_token_type: "urn:ietf:params:oauth:token-type:id_token",
-          subject_token: .,
+          subject_token: $token,
           provider_name: "github-oidc"
-        }' |
-        curl -sS --fail-with-body --retry 3 -H 'Content-Type: application/json' --data-binary @- -o "$response" "${JF_URL%/}/access/api/v1/oidc/token"; then
-        echo "::error title=JFrog login failed::$(jq -c '.errors' "$response" 2>/dev/null || true)"
-        exit 1
-      fi
+        }' | curl -sSf --retry 3 --json @- "$JF_URL/access/api/v1/oidc/token")
 
-      token=$(jq -er '.access_token' "$response")
-      echo "::add-mask::$token"
-      user=$(jq -Rer 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub
-        | if startswith("jfrt@") or contains("/users/") then split("/")[-1] else . end' <<< "$token")
-      echo "::add-mask::$user"
-
-      echo "oidc-token=$token" >> "$GITHUB_OUTPUT"
-      echo "oidc-user=$user" >> "$GITHUB_OUTPUT"
+      echo "::add-mask::$(jq -r .access_token <<< "$response")"
+      jq -r '"oidc-token=\(.access_token)", "oidc-user=\(.username)"' <<< "$response" >> "$GITHUB_OUTPUT"
     shell: bash
   - name: Expose outputs as environment variables
     id: expose-outputs
